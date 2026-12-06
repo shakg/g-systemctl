@@ -6,6 +6,7 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace gsystemctl {
 
@@ -201,11 +202,13 @@ void LinuxServiceManager::add_missing_unit_files(std::vector<ServiceUnit>& units
     }
 
     auto unit_files = parse_systemctl_unit_files_output(result.stdout_output);
+    std::unordered_set<std::string> known_units;
+    known_units.reserve(units.size() + unit_files.size());
+    for (const auto& unit : units) {
+        known_units.insert(unit.unit);
+    }
     for (auto& unit_file : unit_files) {
-        auto existing = std::find_if(units.begin(), units.end(), [&unit_file](const ServiceUnit& unit) {
-            return unit.unit == unit_file.unit;
-        });
-        if (existing == units.end()) {
+        if (known_units.insert(unit_file.unit).second) {
             units.push_back(std::move(unit_file));
         }
     }
