@@ -11,6 +11,7 @@ namespace {
 class FakeCommandExecutor : public CommandExecutor {
 public:
     std::vector<std::string> commands;
+    std::string unit_files_output = "example.service linked enabled\nssh.service enabled enabled\n";
 
     CommandResult execute(const std::string& command) override {
         commands.push_back(command);
@@ -20,7 +21,7 @@ public:
         }
 
         if (command.find("list-unit-files") != std::string::npos) {
-            return {0, "example.service linked enabled\nssh.service enabled enabled\n", ""};
+            return {0, unit_files_output, ""};
         }
 
         if (command.find("systemctl show") != std::string::npos) {
@@ -71,6 +72,25 @@ TEST(LinuxServiceManagerTest, IncludesRegisteredUnitFilesMissingFromLoadedUnits)
     EXPECT_EQ(example->active, "inactive");
     EXPECT_EQ(example->sub, "dead");
     EXPECT_EQ(example->description, "linked");
+}
+
+TEST(LinuxServiceManagerTest, KeepsSortedOrderAndSkipsDuplicateUnitFiles) {
+    auto executor = std::make_shared<FakeCommandExecutor>();
+    executor->unit_files_output =
+        "zeta.service enabled enabled\n"
+        "example.service linked enabled\n"
+        "example.service disabled enabled\n"
+        "ssh.service disabled enabled\n";
+    LinuxServiceManager manager(executor, true);
+
+    const auto services = manager.list_services();
+
+    ASSERT_EQ(services.size(), 3u);
+    EXPECT_EQ(services[0].unit, "example.service");
+    EXPECT_EQ(services[0].description, "linked");
+    EXPECT_EQ(services[1].unit, "ssh.service");
+    EXPECT_EQ(services[1].active, "active");
+    EXPECT_EQ(services[2].unit, "zeta.service");
 }
 
 } // namespace gsystemctl
